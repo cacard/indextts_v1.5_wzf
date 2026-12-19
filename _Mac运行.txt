@@ -49,3 +49,30 @@ python webui.py            # 或 python start_http_server.py / python demo.py
 
 总结： 代码层面已经支持 Mac M 芯片（MPS），可以运行；但必须放弃当前 Windows 整合包的`wzf` 运行时与`.bat` ，
 用 Python 3.10 在 Mac 上重建环境，并且接受仅 FP32/MPS 的速度和内存表现。
+
+
+===========================================================
+上述安装过程中 pynini 出错
+
+安装这个：
+conda install -c conda-forge pynini
+
+继续：
+pip install -r requirements.txt
+
+最后：
+pip install torchcodec
+
+=============================================================
+M1-16G 噪音
+
+>> start inference...
+>> Reference audio length: 5.45 seconds
+>> gpt_gen_time: 71.26 seconds
+>> gpt_forward_time: 0.59 seconds
+>> bigvgan_time: 3.98 seconds
+>> Total inference time: 81.00 seconds
+>> Generated audio length: 5.12 seconds
+>> RTF: 15.8203
+>> wav file saved to: outputs/spk_1797716566.wav
+
