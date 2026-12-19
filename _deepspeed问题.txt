@@ -5,3 +5,24 @@ windows支持优先
 
 .\wzf\python.exe -m pip install https://github.com/daswer123/deepspeed-windows/releases/download/13.1/deepspeed-0.13.1+cu118-cp310-cp310-win_amd64.whl
 
+
+=================================
+
+看python版本
+Python 3.10.16
+看torch版本
+.\wzf\python.exe -c "import torch; print(torch.__version__); print(torch.version.cuda)"   
+2.8.0.dev20250522+cu128
+12.8
+.\wzf\python.exe -m pip install https://github.com/6Morpheus6/deepspeed-windows-wheels/releases/download/<tag>deepspeed‑<version>‑<torch version>torch+cu128-cp<python version>‑cp<python version>‑win_amd64.whl
+
+
+在这个页面上找：
+https://github.com/6Morpheus6/deepspeed-windows-wheels/releases
+按python版本
+cuda版本
+
+
+忽略警告
+RTF 0.5 -> 0.41
+

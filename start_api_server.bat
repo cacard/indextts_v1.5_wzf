@@ -24,6 +24,9 @@ set PATH=%PYTHON_PATH%;%PYTHON_PATH%\Scripts;%FFMPEG_PATH%;%PATH%
 REM ====== 可选：静音 cl 编码告警 ======
 set CL=/utf-8
 
+REM ============================= 修复 50系显卡 deepspeed 失败问题
+set NVCC_PREPEND_FLAGS=-allow-unsupported-compiler
+
 REM ====== 启动 ======
 "%PYTHON_EXECUTABLE%" start_http_server.py
 pause

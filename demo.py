@@ -65,7 +65,9 @@ class MyDemo():
         top_k = 30 # 0--100
         temperature = 1.0
         length_penalty = 0 # -2.0 -- 2.0
-        num_beams = 3 # 1--10
+        # 长期3
+        # 261220->1 rtf0.5变成0.47
+        num_beams = 1 # 1--10
         repetition_penalty = 10 # 0.1 --20
         max_mel_tokens = 600
         kwargs = {
