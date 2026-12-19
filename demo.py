@@ -40,6 +40,8 @@ class MyDemo():
                 pass
             print("TTS model unloaded.")
 
+    # ===========================
+    # 一次推理
     @staticmethod
     def gen_single(prompt_wav, 
                 text, 
@@ -91,7 +93,7 @@ class MyDemo():
 
 # .\wzf\python.exe .\demo.py
 if __name__ == "__main__":
-    prompt = os.path.abspath('./ref_audio/1.wav')
+    prompt = os.path.abspath('./1.wav')
     text = "你好，欢迎使用IndexTTS，这是测试。"
-    save_path = os.path.abspath(f'./ref_output/1-{time.time()}.wav')
+    save_path = os.path.abspath(f'./1-{time.time()}.wav')
     MyDemo.gen_single(prompt, text, save_path=save_path)
