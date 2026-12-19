@@ -54,6 +54,12 @@ class IndexTTS:
             self.is_fp16 = False
             self.use_cuda_kernel = False
             print(">> Be patient, it may take a while to run in CPU mode.")
+            
+        print('------------------------ init()')
+        print(f'device:{self.device}')
+        print(f'is_fp16:{self.is_fp16}')
+        print(f'use_cuda_kernel:{self.use_cuda_kernel}')
+        time.sleep(5)
 
         self.cfg = OmegaConf.load(cfg_path)
         self.model_dir = model_dir
@@ -102,8 +108,8 @@ class IndexTTS:
 
                 anti_alias_activation_cuda = load.load()
                 print(">> Preload custom CUDA kernel for BigVGAN", anti_alias_activation_cuda)
-            except:
-                print(">> Failed to load custom CUDA kernel for BigVGAN. Falling back to torch.")
+            except Exception as e:
+                print(f">> Failed to load custom CUDA kernel for BigVGAN. Falling back to torch. \n{e}")
                 self.use_cuda_kernel = False
         self.bigvgan = Generator(self.cfg.bigvgan, use_cuda_kernel=self.use_cuda_kernel)
         self.bigvgan_path = os.path.join(self.model_dir, self.cfg.bigvgan_checkpoint)

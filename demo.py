@@ -89,6 +89,7 @@ class MyDemo():
 
 # ---------------------------------
 
+# .\wzf\python.exe .\demo.py
 if __name__ == "__main__":
     prompt = os.path.abspath('./ref_audio/1.wav')
     text = "你好，欢迎使用IndexTTS，这是测试。"
