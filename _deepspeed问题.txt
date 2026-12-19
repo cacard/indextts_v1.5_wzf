@@ -1,0 +1,7 @@
+
+
+windows支持优先
+尝试手动安装
+
+.\wzf\python.exe -m pip install https://github.com/daswer123/deepspeed-windows/releases/download/13.1/deepspeed-0.13.1+cu118-cp310-cp310-win_amd64.whl
+

@@ -1,0 +1,51 @@
+
+
+
+## 结论
+能运行。 代码本身内置了 Apple Silicon（MPS）支持，不需要修改源码；但当前目录是别人打包的 Windows 整合包，`wzf/` 运行时和`.bat` 启动脚本不能直接搬到 Mac 上使用，
+因此在 Mac 上需要自行新建 【Python 3.10】 环境、安装依赖后，通过`webui.py` 、 demo.py 、 start_http_server.py 运行。Mac 上只会走 MPS（float32）或 CPU 路径，没有 CUDA 加速。
+
+## 代码里已内置的 Mac / MPS 支持
+- 设备自动选择会优先尝试 CUDA，其次尝试 MPS，最后回退到 CPU；在 MPS 上强制使用`is_fp16=False` ，并关闭 BigVGAN 的自定义 CUDA kernel： infer.py
+- MPS 缓存释放： infer.py 、 demo.py
+- DeepSpeed 仅在`torch.cuda.is_available()` 为真时才会被启用；它在 MPS 上会被自动跳过，而本仓库原本也把 DeepSpeed 当作可选组件： model.py ；`deparallelize` 也单独处理了 MPS： model.py 、 model.py
+- 文本正则化在 Darwin 上使用`wetext` ，绕开了 macOS 上难以编译的`WeTextProcessing` （pynini）： front.py
+- 依赖按平台分流：`WeTextProcessing; platform_machine != "Darwin"` 、`wetext; platform_system == "Darwin"` ： requirements.txt 、 setup.py
+- BigVGAN 在非 CUDA 下改用纯 PyTorch 版 alias-free 激活（不依赖 CUDA 扩展）： models.py ；感知器默认`use_flash_attn=False` ，因此 MPS 不会走到`torch.backends.cuda.sdp_kernel` ： perceiver.py 、 perceiver.py
+- Mel 特征在 CPU 上计算后再搬到设备上（避开 MPS 的 STFT 兼容问题）： infer.py 、 infer.py
+## 当前目录里不能在 Mac 上直接用的部分
+- `wzf/` 是 Windows 嵌入式 Python 3.10，包含`python.exe` 、Windows DLL 和 ffmpeg；它不能在 macOS 上运行，需要重新安装环境。
+- 启动程序.bat 、 start_api_server.bat 是 Windows 批处理脚本；在 Mac 上要手动执行对应的 python 命令。
+- 这些目标脚本本身是跨平台的纯 Python 代码（ start_http_server.py 、 demo.py 、 webui.py ）。
+- `webui.py` 顶部`import pyfiglet` （ webui.py ）但`requirements.txt` 没有列出它，在 Mac 上需要额外执行`pip install pyfiglet` 。
+- `wzf/` 里 Windows 版 ffmpeg 不可用，在 Mac 上执行`brew install ffmpeg` 即可。
+## 依赖在 Mac ARM64 上的可行性（已核对 PyPI）
+在 Python 3.10 + arm64 下这些固定版本的依赖都有可用 wheel，可以直接安装：
+
+- `numba==0.58.1` 、`numpy==1.26.2` 、`tokenizers==0.15.0` 、`opencv-python==4.9.0.80` （abi3 arm64 wheel）、`sentencepiece` 、`wetext` 及其依赖`kaldifst` （有 cp310 macosx_11_0_arm64 wheel）
+- `keras==2.9.0` 、`tensorboard==2.9.1` 、`Cython` 等是纯 Python 包
+- `torch` /`torchaudio` 按 setup.py 要求`torch>=2.1.2` ，macOS arm64 官方提供带 MPS 的版本
+注意两点： 必须用 Python 3.10 （`numba==0.58.1` 在 3.12 及以上没有 wheel，会导致`pip install -r requirements.txt` 失败；README 推荐的也是 3.10）；`requirements.txt` 里重复写了一行`accelerate` ，但没有影响。
+
+## Mac 上运行时的实际限制与风险
+1. 没有 FP16、DeepSpeed、CUDA kernel ：MPS 上强制使用 FP32，速度和内存开销都明显大于 Windows/CUDA 的整合包（CUDA fp16 + deepspeed + 融合 kernel 的 5G 显存/RTF 0.6 数据在这里不适用）。
+建议 16GB 及以上统一内存；8GB 机型可能吃紧。
+2. MPS 个别算子可能未实现 ：BigVGAN 的 alias-free 重采样用了`F.pad(..., mode='replicate')` （ resample.py 、 filter.py ），
+某些 PyTorch 版本在 MPS 上没有原生实现，会报 “not implemented for MPS”。运行时加上环境变量`PYTORCH_ENABLE_MPS_FALLBACK=1` 可自动回退 CPU。
+3. `cli.py` 的小隐患 ：设备探测处写的是`torch.mps.is_available()` ： cli.py 。这个属性只有较新的 PyTorch 才有（整合包里的 torch 2.8 有；
+较老版本标准写法是`torch.backends.mps.is_available()` ， infer.py 用的就是后者）。如果使用`indextts` CLI 且不指定`-d mps` ，在旧版 torch 上可能抛`AttributeError` ；用`webui.py` /`demo.py` 或在调用 CLI 时显式传`-d mps` 可以绕开。
+4. 训练代码不支持 Mac ：训练路径里有硬编码`.cuda()` （ xtts_dvae.py ）， model.py 的模型并行按 CUDA 设备数计算。仅推理没问题，训练需改代码。
+5. 批次推理（`infer_fast` ）在 MPS 上仍会按默认每桶 4 句做 batch（只有`device == "cpu"` 会被强制成 1， infer.py ），内存紧张时用普通推理或调小`sentences_bucket_max_size` 即可。
+6. 首次加载 GPT 时有`time.sleep(5)` 的等待（ infer.py ），属整合包作者加的，不影响兼容性。
+## 在你要求“仅分析、不改代码”前提下对应的 Mac 启动方式（说明用）
+
+conda create -n index-tts python=3.10 -y && conda activate index-tts
+pip install torch torchaudio
+pip install -r requirements.txt
+pip install pyfiglet
+brew install ffmpeg
+export PYTORCH_ENABLE_MPS_FALLBACK=1
+python webui.py            # 或 python start_http_server.py / python demo.py
+
+总结： 代码层面已经支持 Mac M 芯片（MPS），可以运行；但必须放弃当前 Windows 整合包的`wzf` 运行时与`.bat` ，
+用 Python 3.10 在 Mac 上重建环境，并且接受仅 FP32/MPS 的速度和内存表现。
