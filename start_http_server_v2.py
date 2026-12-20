@@ -75,6 +75,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
 
         if parsed.path == "/unload":
+            print(f'-------------------------------------------------- /unload')
             try:
                 MyDemo.unload()
                 self._send_json(200, {
@@ -95,6 +96,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             })
             return
 
+        print(f'-------------------------------------------------- /tts')
         params = parse_qs(parsed.query)
 
         prompt_wav = params.get("prompt_wav", [None])[0]
@@ -162,6 +164,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             })
             return
 
+        print(f'-------------------------------------------------- /tts2')
         # 检查 Content-Type
         content_type = self.headers.get("Content-Type", "")
 

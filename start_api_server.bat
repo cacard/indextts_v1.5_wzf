@@ -28,5 +28,5 @@ REM ============================= 修复 50系显卡 deepspeed 失败问题
 set NVCC_PREPEND_FLAGS=-allow-unsupported-compiler
 
 REM ====== 启动 ======
-"%PYTHON_EXECUTABLE%" start_http_server.py
+"%PYTHON_EXECUTABLE%" start_http_server_v2.py
 pause
