@@ -59,7 +59,7 @@ class IndexTTS:
         print(f'device:{self.device}')
         print(f'is_fp16:{self.is_fp16}')
         print(f'use_cuda_kernel:{self.use_cuda_kernel}')
-        time.sleep(1) # dft5
+        #time.sleep(1) # dft5
 
         self.cfg = OmegaConf.load(cfg_path)
         self.model_dir = model_dir

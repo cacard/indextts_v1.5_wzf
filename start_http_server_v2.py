@@ -1,0 +1,350 @@
+
+import json
+import os
+import traceback
+import tempfile
+from email.parser import BytesParser
+from email.policy import default
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from demo import MyDemo
+
+
+'''
+===============================================================
+v2
+
+添加 /tts2 接口 支持直接上传音频数据、返回音频数据 不要路径
+
+===============================================================
+'''
+
+
+HOST = "0.0.0.0"
+PORT = 8015
+
+# 最大上传大小：100 MB
+MAX_CONTENT_LENGTH = 100 * 1024 * 1024
+
+
+class TTSRequestHandler(BaseHTTPRequestHandler):
+
+    def _send_json(self, status_code, payload):
+        body = json.dumps(
+            payload, ensure_ascii=False
+        ).encode("utf-8")
+
+        self.send_response(status_code)
+        self.send_header(
+            "Content-Type", "application/json; charset=utf-8"
+        )
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_audio(self, audio_data):
+        """直接返回 WAV 音频二进制数据"""
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header(
+            "Content-Disposition",
+            'inline; filename="tts_output.wav"'
+        )
+        self.send_header(
+            "Content-Length", str(len(audio_data))
+        )
+        self.end_headers()
+        self.wfile.write(audio_data)
+
+    def _get_save_path(self, save_path):
+        if not save_path:
+            return None
+
+        save_path = os.path.expanduser(save_path)
+
+        if not os.path.isabs(save_path):
+            save_path = os.path.abspath(save_path)
+
+        return save_path
+
+    # -------------------------------------
+    # GET: /tts 和 /unload
+    # -------------------------------------
+    def do_GET(self):
+        parsed = urlparse(self.path)
+
+        if parsed.path == "/unload":
+            try:
+                MyDemo.unload()
+                self._send_json(200, {
+                    "status": "success",
+                    "message": "TTS model unloaded."
+                })
+            except Exception as exc:
+                self._send_json(500, {
+                    "error": "internal_error",
+                    "message": str(exc)
+                })
+            return
+
+        if parsed.path != "/tts":
+            self._send_json(404, {
+                "error": "Not Found",
+                "message": "Use /tts, /tts2 or /unload."
+            })
+            return
+
+        params = parse_qs(parsed.query)
+
+        prompt_wav = params.get("prompt_wav", [None])[0]
+        text = params.get("text", [None])[0]
+        save_path = params.get("save_path", [None])[0]
+
+        if not prompt_wav:
+            self._send_json(400, {
+                "error": "missing_parameter",
+                "message": "prompt_wav is required."
+            })
+            return
+
+        if not text:
+            self._send_json(400, {
+                "error": "missing_parameter",
+                "message": "text is required."
+            })
+            return
+
+        prompt_wav = os.path.abspath(
+            os.path.expanduser(prompt_wav)
+        )
+
+        if not os.path.isfile(prompt_wav):
+            self._send_json(400, {
+                "error": "invalid_parameter",
+                "message": (
+                    f"prompt_wav file does not exist: {prompt_wav}"
+                )
+            })
+            return
+
+        save_path = self._get_save_path(save_path)
+
+        try:
+            output_path = MyDemo.gen_single(
+                prompt_wav,
+                text,
+                save_path=save_path
+            )
+
+            self._send_json(200, {
+                "status": "success",
+                "output_path": output_path
+            })
+
+        except Exception as exc:
+            self._send_json(500, {
+                "error": "internal_error",
+                "message": str(exc),
+                "traceback": traceback.format_exc()
+            })
+
+    # -------------------------------------
+    # POST: /tts2
+    # -------------------------------------
+    def do_POST(self):
+        parsed = urlparse(self.path)
+
+        if parsed.path != "/tts2":
+            self._send_json(404, {
+                "error": "Not Found",
+                "message": "Use POST /tts2."
+            })
+            return
+
+        # 检查 Content-Type
+        content_type = self.headers.get("Content-Type", "")
+
+        if not content_type.startswith("multipart/form-data"):
+            self._send_json(400, {
+                "error": "invalid_content_type",
+                "message": (
+                    "Content-Type must be multipart/form-data."
+                )
+            })
+            return
+
+        # 检查上传大小
+        content_length = self.headers.get("Content-Length")
+
+        if not content_length:
+            self._send_json(400, {
+                "error": "missing_content_length",
+                "message": "Content-Length is required."
+            })
+            return
+
+        try:
+            content_length = int(content_length)
+        except ValueError:
+            self._send_json(400, {
+                "error": "invalid_content_length",
+                "message": "Invalid Content-Length."
+            })
+            return
+
+        if content_length <= 0:
+            self._send_json(400, {
+                "error": "empty_request",
+                "message": "Request body is empty."
+            })
+            return
+
+        if content_length > MAX_CONTENT_LENGTH:
+            self._send_json(413, {
+                "error": "payload_too_large",
+                "message": "Maximum upload size is 100 MB."
+            })
+            return
+
+        # 读取 multipart 请求体
+        try:
+            body = self.rfile.read(content_length)
+
+            # 构造 MIME 消息头，供标准库解析 multipart
+            mime_data = (
+                f"Content-Type: {content_type}\r\n"
+                "MIME-Version: 1.0\r\n"
+                "\r\n"
+            ).encode("ascii") + body
+
+            msg = BytesParser(
+                policy=default
+            ).parsebytes(mime_data)
+
+            if not msg.is_multipart():
+                self._send_json(400, {
+                    "error": "invalid_multipart",
+                    "message": "Invalid multipart request."
+                })
+                return
+
+            prompt_wav_data = None
+            text = None
+            save_path = None
+
+            for part in msg.iter_parts():
+
+                field_name = part.get_param(
+                    "name",
+                    header="content-disposition"
+                )
+
+                if not field_name:
+                    continue
+
+                data = part.get_payload(decode=True)
+
+                if field_name == "prompt_wav":
+                    prompt_wav_data = data
+
+                elif field_name == "text":
+                    if data:
+                        text = data.decode("utf-8").strip() # type: ignore
+
+                elif field_name == "save_path":
+                    save_path = data.decode("utf-8").strip() # type: ignore
+
+        except Exception as exc:
+            self._send_json(400, {
+                "error": "invalid_request",
+                "message": str(exc)
+            })
+            return
+
+        # 参数验证
+        if not prompt_wav_data:
+            self._send_json(400, {
+                "error": "missing_parameter",
+                "message": "prompt_wav file is required."
+            })
+            return
+
+        if not text:
+            self._send_json(400, {
+                "error": "missing_parameter",
+                "message": "text is required."
+            })
+            return
+
+        save_path = self._get_save_path(save_path)
+
+        # 将上传的音频写入临时 WAV 文件
+        temp_prompt_wav = None
+
+        try:
+            with tempfile.NamedTemporaryFile(
+                suffix=".wav",
+                delete=False
+            ) as temp_file:
+                temp_prompt_wav = temp_file.name
+                temp_file.write(prompt_wav_data) # type: ignore
+
+            # 调用原有推理函数
+            output_path = MyDemo.gen_single(
+                temp_prompt_wav,
+                text,
+                save_path=save_path
+            )
+
+            # 读取推理结果音频
+            if not output_path or not os.path.isfile(output_path):
+                raise FileNotFoundError(
+                    f"Generated audio file not found: {output_path}"
+                )
+
+            with open(output_path, "rb") as f:
+                audio_data = f.read()
+
+            # HTTP 响应直接返回音频数据
+            self._send_audio(audio_data)
+
+        except Exception as exc:
+            self._send_json(500, {
+                "error": "internal_error",
+                "message": str(exc),
+                "traceback": traceback.format_exc()
+            })
+
+        finally:
+            # 清理临时参考音频
+            if temp_prompt_wav and os.path.isfile(
+                temp_prompt_wav
+            ):
+                try:
+                    os.remove(temp_prompt_wav)
+                except OSError:
+                    pass
+
+    def log_message(self, format, *args):
+        return
+
+
+def run_server(host=HOST, port=PORT):
+    server = HTTPServer((host, port), TTSRequestHandler)
+
+    print(f"Starting HTTP server on http://{host}:{port}")
+    print("GET  /tts")
+    print("POST /tts2")
+    print("GET  /unload")
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Shutting down server...")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    run_server()

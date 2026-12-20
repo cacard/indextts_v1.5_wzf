@@ -19,8 +19,13 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # -------------------------------------
+    #
     def do_GET(self):
         parsed = urlparse(self.path)
+        
+        # -------------------------------
+        # /unload
         if parsed.path == "/unload":
             try:
                 MyDemo.unload()
@@ -29,10 +34,16 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(500, {"error": "internal_error", "message": str(exc)})
             return
 
+        # -------------------------------
+        # /tts
         if parsed.path != "/tts":
             self._send_json(404, {"error": "Not Found", "message": "Use /tts or /unload endpoint."})
             return
 
+        # 参数:
+        # prompt_wav    参考音频的路径；
+        # text          TTS语句
+        # save_path     保存音频路径
         params = parse_qs(parsed.query)
         prompt_wav = params.get("prompt_wav", [None])[0]
         text = params.get("text", [None])[0]
