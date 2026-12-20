@@ -22,7 +22,9 @@ https://github.com/6Morpheus6/deepspeed-windows-wheels/releases
 按python版本
 cuda版本
 
+.\wzf\python.exe -m pip install https://github.com/6Morpheus6/deepspeed-windows-wheels/releases/download/v0.17.5/deepspeed-0.17.5+e1560d84-2.8torch_cu128-cp310-cp310-win_amd64.whl
 
 忽略警告
-RTF 0.5 -> 0.41
+[5090lap]RTF 0.5 -> 0.41
 
+4070ti上不能有deepspeed反而更慢了啊
