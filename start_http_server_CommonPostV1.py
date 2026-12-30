@@ -53,7 +53,7 @@ MAX_CONTENT_LENGTH = 100 * 1024 * 1024
 
 # ------------------------------------
 # 空闲 N 秒可以作为 【可锁定】使用
-IDLE_SECONDS_AS_CAN_USE = 60 * 1 
+IDLE_SECONDS_AS_CAN_USE = 60 * 2 
 
 class TTSRequestHandler(BaseHTTPRequestHandler):
     
