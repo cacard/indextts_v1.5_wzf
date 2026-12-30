@@ -127,9 +127,13 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             if can_use:
                 ### 立刻更新 last_time 防止其他人使用
                 TTSRequestHandler.last_time = time.time() + 60 # 多给出60秒的准备时间
+                print(f'=>可lock')
+            else:
+                print(f'=>不可lock diff_s:{diff_s}')
             self._send_json(200, {
                 "status": "success",
                 "can_use": 1 if can_use else 0,
+                "diff_s":diff_s,
                 "last_time": TTSRequestHandler.last_time,
                 "client_name" : TTSRequestHandler.last_client_name,
             })
