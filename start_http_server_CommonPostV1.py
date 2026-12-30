@@ -5,7 +5,8 @@ import traceback
 import tempfile
 from email.parser import BytesParser
 from email.policy import default
-from http.server import BaseHTTPRequestHandler, HTTPServer
+#from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 import time
 
@@ -113,6 +114,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                 "status": "success",
                 "last_time": TTSRequestHandler.last_time
             })
+            return
         
         if parsed.path == "/last_post_time":
             print(f'-------------------------------------------------- /last_post_time')
@@ -120,6 +122,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                 "status": "success",
                 "last_time": TTSRequestHandler.last_post_time
             })
+            return
 
         if parsed.path == "/last_get_time":
             print(f'-------------------------------------------------- /last_get_time')
@@ -127,6 +130,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                 "status": "success",
                 "last_time": TTSRequestHandler.last_get_time
             })
+            return
 
         if parsed.path == "/unload":
             print(f'-------------------------------------------------- /unload')
@@ -430,7 +434,10 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
 
 
 def run_server(host=HOST, port=PORT):
-    server = HTTPServer((host, port), TTSRequestHandler)
+    server = ThreadingHTTPServer(
+        (host, port),
+        TTSRequestHandler
+    )
 
     print(f'-----------------------------------------------')
     print(f'启动 index tts 1.5 wzf')
