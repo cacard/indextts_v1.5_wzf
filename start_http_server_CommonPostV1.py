@@ -486,6 +486,8 @@ def dump_state():
         print(f'############################################################################# —— {time.time()}')
         print(f'## 距离上次请求:           {(time.time()-TTSRequestHandler.last_time):.2f}秒  ')
         print(f'## 上次客户名称:           {TTSRequestHandler.last_client_name}    ')
+        print(f'## 推理次数:               {TTSRequestHandler.infer_count}')
+        print(f'## 推理错误:               {TTSRequestHandler.infer_error_count}')
         print(f'#############################################################################')
     pass
 
