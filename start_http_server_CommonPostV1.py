@@ -1,6 +1,7 @@
 
 import json
 import os
+import threading
 import traceback
 import tempfile
 from email.parser import BytesParser
@@ -42,9 +43,17 @@ CommonPostV1 通用post接口
 HOST = "0.0.0.0"
 PORT = 8015
 
+# ------------------------------------
+# 启动时加载模型?
+ENABLE_LOAD_ON_START = True
+
+# ------------------------------------
 # 最大上传大小：100 MB
 MAX_CONTENT_LENGTH = 100 * 1024 * 1024
 
+# ------------------------------------
+# 空闲 N 秒可以作为 【可锁定】使用
+IDLE_SECONDS_AS_CAN_USE = 60 * 5 
 
 class TTSRequestHandler(BaseHTTPRequestHandler):
     
@@ -55,7 +64,11 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
     last_get_time = 0
     
     # post or get 时间
+    # 推理前和推理后都要更新一次
     last_time = 0
+    
+    # 最后一次请求的客户名称
+    last_client_name = ''
     
     # 推理次数
     infer_count = 0
@@ -107,12 +120,27 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         
+        if parsed.path == "/lock":
+            print(f'-------------------------------------------------- /lock')
+            diff_s = time.time() - TTSRequestHandler.last_time
+            can_use = diff_s > IDLE_SECONDS_AS_CAN_USE
+            if can_use:
+                ### 立刻更新 last_time 防止其他人使用
+                TTSRequestHandler.last_time = time.time() + 60 # 多给出60秒的准备时间
+            self._send_json(200, {
+                "status": "success",
+                "can_use": 1 if can_use else 0,
+                "last_time": TTSRequestHandler.last_time,
+                "client_name" : TTSRequestHandler.last_client_name,
+            })
+            return
         
         if parsed.path == "/last_time":
             print(f'-------------------------------------------------- /last_time')
             self._send_json(200, {
                 "status": "success",
-                "last_time": TTSRequestHandler.last_time
+                "last_time": TTSRequestHandler.last_time,
+                "client_name" : TTSRequestHandler.last_client_name,
             })
             return
         
@@ -206,6 +234,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                 text,
                 save_path=save_path
             )
+            TTSRequestHandler.last_time = time.time()
             
 
             self._send_json(200, {
@@ -321,6 +350,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             prompt_wav_data = None
             text = None
             save_path = None
+            client_name = None
 
             for part in msg.iter_parts():
 
@@ -336,13 +366,14 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
 
                 if field_name == "prompt_wav":
                     prompt_wav_data = data
-
                 elif field_name == "text":
                     if data:
                         text = data.decode("utf-8").strip() # type: ignore
-
                 elif field_name == "save_path":
                     save_path = data.decode("utf-8").strip() # type: ignore
+                elif field_name == "client_name":
+                    client_name = data.decode("utf-8").strip() # type: ignore
+                    pass
 
         except Exception as exc:
             print(f'【error】{exc}')
@@ -381,9 +412,19 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                 temp_prompt_wav = temp_file.name
                 temp_file.write(prompt_wav_data) # type: ignore
 
+            # -----------------------------------------------
+            # print params
+            print(f'content_type:       {content_type}')
+            print(f'content_length:     {content_length}')
+            #print(f'prompt_wav_data:    {prompt_wav_data}')
+            print(f'text:               {text}')
+            print(f'save_path:          {save_path}')
+            print(f'client_name:        {client_name}')
+
             # 记录时间
             TTSRequestHandler.last_post_time = time.time()
             TTSRequestHandler.last_time = time.time()
+            TTSRequestHandler.last_client_name = client_name
             # 调用原有推理函数
             output_path = MyDemo.gen_single(
                 temp_prompt_wav,
@@ -391,6 +432,8 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                 save_path=save_path
             )
             TTSRequestHandler.infer_count += 1
+            TTSRequestHandler.last_time = time.time()
+            TTSRequestHandler.last_client_name = client_name
 
             # 读取推理结果音频
             time.sleep(0.1)
@@ -433,9 +476,18 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         return
 
 
+def dump_state():
+    while True:
+        time.sleep(3)
+        print(f'############################################################################# —— {time.time()}')
+        print(f'## 距离上次请求:           {(time.time()-TTSRequestHandler.last_time):.2f}秒  ')
+        print(f'## 上次客户名称:           {TTSRequestHandler.last_client_name}    ')
+        print(f'#############################################################################')
+    pass
+
 def run_server(host=HOST, port=PORT):
     server = ThreadingHTTPServer(
-        (host, port),
+        (host, port),################
         TTSRequestHandler
     )
 
@@ -449,11 +501,22 @@ def run_server(host=HOST, port=PORT):
     print("=>   GET  /unload                     【卸载】")
     print('=>   GET /last_post_time              【最后调用/tts_common_post_v1】时间点 time.time()')
     print('=>   GET /last_time                   【最后调用推理】时间点 time.time()')
+    print('=>   GET /lock                        【可用性检查并锁定】')
     print('/last_post_time {"status": "success", "last_time": 0}')
     print(f'-----------------------------------------------')
 
+    if ENABLE_LOAD_ON_START:
+        try:
+            MyDemo.load()
+        except Exception as e:
+            print(e)
+
+    tState = threading.Thread(target=dump_state)
+    tState.start()
+
     try:
         server.serve_forever()
+        tState.join()
     except KeyboardInterrupt:
         print("Shutting down server...")
     finally:
