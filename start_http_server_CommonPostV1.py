@@ -15,8 +15,17 @@ from demo import MyDemo
 '''
 ===============================================================
 CommonPostV1 通用post接口
+
+支持 http-get 本机
+/tts
+支持 http-post
+/tts2
+/tts_post
 /tts_common_post_v1
+支持
 /last_post_time         获取最后的活跃推理时间点
+支持
+/unload
 
 - post方式
 - 通用 支持跨机器调用 因为用的是post
@@ -177,14 +186,18 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
 
         # ================================================
         # 检查 path
-        if parsed.path != "/tts_common_post_v1":
+        # 支持:
+        # /tts2
+        # /tts_post
+        # /tts_common_post_v1
+        if parsed.path != "/tts_common_post_v1" or parsed.path != "/tts2" or parsed.path != "/tts_post":
             self._send_json(404, {
                 "error": "Not Found",
                 "message": "Use POST /tts_common_post_v1."
             })
             return
 
-        print(f'-------------------------------------------------- /tts_common_post_v1')
+        print(f'-------------------------------------------------- {parsed.path}')
         # ================================================
         # 检查 Content-Type
         content_type = self.headers.get("Content-Type", "")
@@ -364,6 +377,8 @@ def run_server(host=HOST, port=PORT):
     print(f'启动 index tts 1.5 wzf')
     print(f"Starting HTTP server on http://{host}:{port}")
     print("=>   GET  /tts                        【仅本机调用 / GET方式 / 传递音频路径】")
+    print("=>   POST /tts2                       【局域网任意调用 / POST方式 / 传递文件】")
+    print("=>   POST /tts_post                   【局域网任意调用 / POST方式 / 传递文件】")
     print("=>   POST /tts_common_post_v1         【局域网任意调用 / POST方式 / 传递文件】")
     print("=>   GET  /unload                     【卸载】")
     print('=>   GET /last_post_time              【最后调用/tts_common_post_v1】时间点 time.time()')
