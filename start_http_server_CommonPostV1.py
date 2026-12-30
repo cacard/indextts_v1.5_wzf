@@ -49,6 +49,12 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
     
     # 记录最后一次 post 请求时间点
     last_post_time = 0
+    
+    # 推理次数
+    infer_count = 0
+    
+    # 异常次数
+    infer_error_count = 0
 
     def _send_json(self, status_code, payload):
         body = json.dumps(
@@ -124,13 +130,18 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             return
 
         print(f'-------------------------------------------------- /tts')
+        print(f'已推理:{TTSRequestHandler.infer_count}  错误数量:{TTSRequestHandler.infer_error_count}')
         params = parse_qs(parsed.query)
 
         prompt_wav = params.get("prompt_wav", [None])[0]
         text = params.get("text", [None])[0]
         save_path = params.get("save_path", [None])[0]
+        print(f'text: \t {text}')
+        print(f'prompt_wav: \t {prompt_wav}')
+        print(f'save_path: \t {save_path}')
 
         if not prompt_wav:
+            print(f'【error】prompt_wav is empty')
             self._send_json(400, {
                 "error": "missing_parameter",
                 "message": "prompt_wav is required."
@@ -138,6 +149,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             return
 
         if not text:
+            print(f'【error】text is empty')
             self._send_json(400, {
                 "error": "missing_parameter",
                 "message": "text is required."
@@ -149,6 +161,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         )
 
         if not os.path.isfile(prompt_wav):
+            print(f'【error】prompt_wav is not file:{prompt_wav}')
             self._send_json(400, {
                 "error": "invalid_parameter",
                 "message": (
@@ -160,11 +173,13 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         save_path = self._get_save_path(save_path)
 
         try:
+            TTSRequestHandler.infer_count += 1
             output_path = MyDemo.gen_single(
                 prompt_wav,
                 text,
                 save_path=save_path
             )
+            
 
             self._send_json(200, {
                 "status": "success",
@@ -172,6 +187,10 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             })
 
         except Exception as exc:
+            TTSRequestHandler.infer_error_count += 1
+            print(f'----------------------------------------- error START')
+            print(f'{exc}')
+            print(f'----------------------------------------- error E/N/D')
             self._send_json(500, {
                 "error": "internal_error",
                 "message": str(exc),
@@ -198,10 +217,12 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             return
 
         print(f'-------------------------------------------------- {parsed.path}')
+        print(f'已推理:{TTSRequestHandler.infer_count}  错误数量:{TTSRequestHandler.infer_error_count}')
         # ================================================
         # 检查 Content-Type
         content_type = self.headers.get("Content-Type", "")
         if not content_type.startswith("multipart/form-data"):
+            print(f'【error】Content-Type must be multipart/form-data.')
             self._send_json(400, {
                 "error": "invalid_content_type",
                 "message": (
@@ -214,6 +235,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         # 检查上传大小
         content_length = self.headers.get("Content-Length")
         if not content_length:
+            print(f'【error】Content-Length is required.')
             self._send_json(400, {
                 "error": "missing_content_length",
                 "message": "Content-Length is required."
@@ -223,6 +245,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         try:
             content_length = int(content_length)
         except ValueError:
+            print(f'【error】Invalid Content-Length.')
             self._send_json(400, {
                 "error": "invalid_content_length",
                 "message": "Invalid Content-Length."
@@ -230,6 +253,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             return
 
         if content_length <= 0:
+            print(f'【error】Invalid Content-Length <= 0')
             self._send_json(400, {
                 "error": "empty_request",
                 "message": "Request body is empty."
@@ -237,6 +261,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
             return
 
         if content_length > MAX_CONTENT_LENGTH:
+            print(f'【error】Invalid Content-Length > 100 MB')
             self._send_json(413, {
                 "error": "payload_too_large",
                 "message": "Maximum upload size is 100 MB."
@@ -293,6 +318,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                     save_path = data.decode("utf-8").strip() # type: ignore
 
         except Exception as exc:
+            print(f'【error】{exc}')
             self._send_json(400, {
                 "error": "invalid_request",
                 "message": str(exc)
@@ -336,25 +362,34 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
                 text,
                 save_path=save_path
             )
+            TTSRequestHandler.infer_count += 1
 
             # 读取推理结果音频
+            time.sleep(0.1)
             if not output_path or not os.path.isfile(output_path):
-                raise FileNotFoundError(
-                    f"Generated audio file not found: {output_path}"
-                )
+                # ----------------------------------------------------
+                # 生成失败
+                # raise FileNotFoundError(
+                #     f"Generated audio file not found: {output_path}"
+                # )
+                print(f"Generated audio file not found: {output_path}")
+                TTSRequestHandler.infer_error_count += 1
+                self._send_json(200, {"message":"not success",})
+                return
 
             with open(output_path, "rb") as f:
                 audio_data = f.read()
-
             # HTTP 响应直接返回音频数据
             self._send_audio(audio_data)
 
         except Exception as exc:
+            TTSRequestHandler.infer_error_count += 1
             self._send_json(500, {
                 "error": "internal_error",
                 "message": str(exc),
                 "traceback": traceback.format_exc()
             })
+            
 
         finally:
             # 清理临时参考音频
