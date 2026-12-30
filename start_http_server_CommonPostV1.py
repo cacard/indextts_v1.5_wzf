@@ -50,6 +50,12 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
     # 记录最后一次 post 请求时间点
     last_post_time = 0
     
+    # http-get 时间
+    last_get_time = 0
+    
+    # post or get 时间
+    last_time = 0
+    
     # 推理次数
     infer_count = 0
     
@@ -95,16 +101,31 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         return save_path
 
     # -------------------------------------
-    # GET: /tts 和 /unload / last_post_time
+    # GET: /tts 和 /unload / last_post_time / last_time
     # -------------------------------------
     def do_GET(self):
         parsed = urlparse(self.path)
+        
+        
+        if parsed.path == "/last_time":
+            print(f'-------------------------------------------------- /last_time')
+            self._send_json(200, {
+                "status": "success",
+                "last_time": TTSRequestHandler.last_time
+            })
         
         if parsed.path == "/last_post_time":
             print(f'-------------------------------------------------- /last_post_time')
             self._send_json(200, {
                 "status": "success",
-                "last_post_time": TTSRequestHandler.last_post_time
+                "last_time": TTSRequestHandler.last_post_time
+            })
+
+        if parsed.path == "/last_get_time":
+            print(f'-------------------------------------------------- /last_get_time')
+            self._send_json(200, {
+                "status": "success",
+                "last_time": TTSRequestHandler.last_get_time
             })
 
         if parsed.path == "/unload":
@@ -174,6 +195,8 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
 
         try:
             TTSRequestHandler.infer_count += 1
+            TTSRequestHandler.last_get_time = time.time()
+            TTSRequestHandler.last_time = time.time()
             output_path = MyDemo.gen_single(
                 prompt_wav,
                 text,
@@ -356,6 +379,7 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
 
             # 记录时间
             TTSRequestHandler.last_post_time = time.time()
+            TTSRequestHandler.last_time = time.time()
             # 调用原有推理函数
             output_path = MyDemo.gen_single(
                 temp_prompt_wav,
@@ -417,7 +441,8 @@ def run_server(host=HOST, port=PORT):
     print("=>   POST /tts_common_post_v1         【局域网任意调用 / POST方式 / 传递文件】")
     print("=>   GET  /unload                     【卸载】")
     print('=>   GET /last_post_time              【最后调用/tts_common_post_v1】时间点 time.time()')
-    print('/last_post_time {"status": "success", "last_post_time": 0}')
+    print('=>   GET /last_time                   【最后调用推理】时间点 time.time()')
+    print('/last_post_time {"status": "success", "last_time": 0}')
     print(f'-----------------------------------------------')
 
     try:
