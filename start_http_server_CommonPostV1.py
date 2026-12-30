@@ -236,10 +236,10 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         # /tts2
         # /tts_post
         # /tts_common_post_v1
-        if parsed.path != "/tts_common_post_v1" or parsed.path != "/tts2" or parsed.path != "/tts_post":
+        if not ( parsed.path == "/tts_common_post_v1" or parsed.path == "/tts2" or parsed.path == "/tts_post"):
             self._send_json(404, {
                 "error": "Not Found",
-                "message": "Use POST /tts_common_post_v1."
+                "message": "Use POST /tts_common_post_v1"
             })
             return
 
