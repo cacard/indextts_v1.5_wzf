@@ -115,10 +115,20 @@ class TTSRequestHandler(BaseHTTPRequestHandler):
         return save_path
 
     # -------------------------------------
-    # GET: /tts 和 /unload / last_post_time / last_time
+    # GET: /tts 和 /unload / last_post_time / last_time / test
     # -------------------------------------
     def do_GET(self):
         parsed = urlparse(self.path)
+        
+        if parsed.path == "/test":
+            print(f'-------------------------------------------------- /test')
+            self._send_json(200, {
+                "status": "success",
+                "last_time": TTSRequestHandler.last_time,
+                "client_name" : TTSRequestHandler.last_client_name,
+                "can_use": 1, # 总是返回1
+            })
+            return
         
         if parsed.path == "/lock":
             print(f'-------------------------------------------------- /lock')
@@ -508,6 +518,7 @@ def run_server(host=HOST, port=PORT):
     print('=>   GET /last_post_time              【最后调用/tts_common_post_v1】时间点 time.time()')
     print('=>   GET /last_time                   【最后调用推理】时间点 time.time()')
     print('=>   GET /lock                        【可用性检查并锁定】')
+    print('=>   GET /test                        【可用性检查 能正常请求就行】')
     print('/last_post_time {"status": "success", "last_time": 0}')
     print(f'-----------------------------------------------')
 
