@@ -10,7 +10,7 @@ from email.policy import default
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 import time
-
+import argparse
 from demo import MyDemo
 
 
@@ -530,4 +530,14 @@ def run_server(host=HOST, port=PORT):
 
 
 if __name__ == "__main__":
+    
+    parser = argparse.ArgumentParser(description="示例程序")
+    
+    # parser.add_argument("name", help="名字")                      # 位置参数
+    # parser.add_argument("-n", "--count", type=int, default=1, help="重复次数")
+    # parser.add_argument("--verbose", action="store_true", help="输出详细信息")
+    
+    parser.add_argument("-p", "--port", type=int, default=PORT, help="重复次数")
+    args = parser.parse_args()
+    
     run_server()
