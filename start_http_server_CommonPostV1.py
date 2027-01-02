@@ -540,4 +540,7 @@ if __name__ == "__main__":
     parser.add_argument("-p", "--port", type=int, default=PORT, help="重复次数")
     args = parser.parse_args()
     
-    run_server()
+    print(f'args port:{args.port}')
+    time.sleep(3)
+    
+    run_server(port = args.port)
